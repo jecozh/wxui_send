@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.wxui_send.json
+dist/
+*.egg-info/

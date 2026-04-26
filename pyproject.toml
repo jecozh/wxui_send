@@ -1,0 +1,13 @@
+[project]
+name = "wxui_send"
+version = "0.1.0"
+description = "微信 4.1.9+ Windows 自动化工具"
+requires-python = ">=3.10"
+dependencies = [
+    "uiautomation==2.0.29",
+    "pyperclip==1.11.0",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
