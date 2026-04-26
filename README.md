@@ -68,8 +68,25 @@ python -m wxui_send -b -i 0.12 send 张三 "慢速打字"
 | 切换聊天 | ✅ 搜索任意联系人 | ✅ 可见列表纯后台，其余闪一下窗口搜索 |
 | 微信可最小化 | ❌ | ✅ |
 | 抢占鼠标键盘 | 是 | 否 |
-| 打字延迟 | 无（剪贴板粘贴） | 可调 + ±30% 随机抖动 |
+| 打字延迟 | 默认无（剪贴板粘贴），可选逐字符模式 | 逐字符 + ±30% 随机抖动 |
 | 微信在托盘 | ✅ 自动唤醒 | ✅ 自动唤醒 |
+
+### 打字模式
+
+前台和后台都支持 `typing_interval` 参数：
+
+```python
+# 前台 - 剪贴板粘贴（默认，瞬间发送）
+bot = WeChatBot(background=False)
+
+# 前台 - 逐字符打字（模拟真人，±30% 随机抖动）
+bot = WeChatBot(background=False, typing_interval=0.08)
+
+# 后台 - 逐字符（默认 0.08 秒/字）
+bot = WeChatBot(background=True, typing_interval=0.08)
+```
+
+`typing_interval=0` 使用剪贴板粘贴（仅前台），`>0` 使用逐字符输入。
 
 ## 原理
 
