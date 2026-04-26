@@ -74,9 +74,10 @@ class _BaseSender:
 class ForegroundSender(_BaseSender):
     """前台模式：支持切换聊天 + 发消息，需要微信窗口可见"""
 
-    def __init__(self):
+    def __init__(self, typing_interval: float = 0):
         super().__init__()
         self._wnd.SetActive()
+        self._interval = typing_interval
         time.sleep(0.3)
 
     def send(self, who: str, msg: str):
@@ -125,11 +126,19 @@ class ForegroundSender(_BaseSender):
             raise RuntimeError("输入框未找到")
         input_field.Click()
         time.sleep(0.15)
-        old = pyperclip.paste()
-        pyperclip.copy(msg)
-        auto.SendKeys("{Ctrl}v")
-        time.sleep(0.15)
-        pyperclip.copy(old)
+        if self._interval > 0:
+            # 逐字符模式：模拟真人打字
+            for ch in msg:
+                auto.SendKeys(ch, interval=0)
+                jitter = self._interval * random.uniform(0.7, 1.3)
+                time.sleep(jitter)
+        else:
+            # 剪贴板模式：瞬间粘贴
+            old = pyperclip.paste()
+            pyperclip.copy(msg)
+            auto.SendKeys("{Ctrl}v")
+            time.sleep(0.15)
+            pyperclip.copy(old)
         send_btn = self._wnd.ButtonControl(Name="发送", ClassName="mmui::XOutlineButton")
         if not send_btn.Exists(2, 0.3):
             raise RuntimeError("发送按钮未找到")
@@ -220,7 +229,7 @@ class WeChatBot:
         if background:
             self._sender = BackgroundSender(typing_interval=typing_interval)
         else:
-            self._sender = ForegroundSender()
+            self._sender = ForegroundSender(typing_interval=typing_interval)
         self.background = background
 
     def send(self, who: str, msg: str):
