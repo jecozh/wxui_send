@@ -23,15 +23,17 @@ def smart_send(who: str, *msgs: str, typing_interval: float = 0.08):
     """
     global _smart_bot
     if _smart_bot is None:
-        _smart_bot = WeChatBot(background=True, typing_interval=typing_interval)
+        _smart_bot = WeChatBot(background=True, typing_interval=typing_interval, keep_newline=True)
     for i, msg in enumerate(msgs):
         if i > 0:
             time.sleep(random.uniform(0.5, 2.0))
         try:
             _smart_bot.send(who, msg)
         except Exception:
-            _smart_bot = WeChatBot(background=False)
-            _smart_bot.send(who, msg)
+            # 降级前台发送，发完恢复后台
+            fallback = WeChatBot(background=False)
+            fallback.send(who, msg)
+            _smart_bot = WeChatBot(background=True, typing_interval=typing_interval)
 
 
 __all__ = ["WeChatBot", "send", "smart_send"]

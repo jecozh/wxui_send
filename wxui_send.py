@@ -76,6 +76,11 @@ class ForegroundSender(_BaseSender):
 
     def __init__(self, typing_interval: float = 0):
         super().__init__()
+        # 确保微信窗口在最前面
+        import ctypes
+        hwnd = self._wnd.NativeWindowHandle
+        if hwnd:
+            ctypes.windll.user32.SetForegroundWindow(hwnd)
         self._wnd.SetActive()
         self._interval = typing_interval
         time.sleep(0.3)
@@ -129,7 +134,10 @@ class ForegroundSender(_BaseSender):
         if self._interval > 0:
             # 逐字符模式：模拟真人打字
             for ch in msg:
-                auto.SendKeys(ch, interval=0)
+                if ch == '\n':
+                    auto.SendKeys("{Shift}{Enter}", interval=0)
+                else:
+                    auto.SendKeys(ch, interval=0)
                 jitter = self._interval * random.uniform(0.7, 1.3)
                 time.sleep(jitter)
         else:
@@ -153,17 +161,35 @@ WM_LBUTTONUP = 0x0202
 class BackgroundSender(_BaseSender):
     """后台模式：通过 PostMessage 发消息，微信可最小化，支持切换聊天"""
 
-    def __init__(self, typing_interval: float = 0.08):
+    def __init__(self, typing_interval: float = 0.08, keep_newline: bool = False):
         super().__init__()
         self._hwnd = self._wnd.NativeWindowHandle
         if not self._hwnd:
             raise RuntimeError("无法获取微信窗口句柄")
         self._interval = typing_interval
+        self._keep_newline = keep_newline
         self._wnd_rect = self._wnd.BoundingRectangle
+
+    def _tray_activate(self):
+        """通过托盘图标点击唤醒/隐藏微信"""
+        tray = auto.PaneControl(ClassName="Shell_TrayWnd")
+        for item in _walk(tray, 8):
+            name = item.Name or ""
+            if "微信" in name and "NotifyItemIcon" in (item.AutomationId or ""):
+                item.DoubleClick()
+                time.sleep(0.5)
+                return
+        # 托盘找不到，fallback
+        user32.ShowWindow(self._hwnd, 9)
+        user32.SetForegroundWindow(self._hwnd)
 
     def send(self, who: str, msg: str):
         if self.current_chat() != who:
             self._chat_with(who)
+            time.sleep(0.3)
+            # 验证切换是否成功
+            if self.current_chat() != who:
+                raise RuntimeError(f"切换聊天失败: 当前是 '{self.current_chat()}'，目标是 '{who}'")
         self._type_and_send(msg)
 
     def _chat_with(self, who: str):
@@ -180,10 +206,8 @@ class BackgroundSender(_BaseSender):
             time.sleep(0.5)
             return
 
-        # 会话列表没有，短暂恢复窗口搜索
-        SW_RESTORE, SW_MINIMIZE = 9, 6
-        user32.ShowWindow(self._hwnd, SW_RESTORE)
-        user32.SetForegroundWindow(self._hwnd)
+        # 会话列表没有，通过托盘唤醒微信再搜索
+        self._tray_activate()
         time.sleep(0.5)
         try:
             search_box = self._wnd.EditControl(ClassName="mmui::XValidatorTextEdit")
@@ -207,11 +231,32 @@ class BackgroundSender(_BaseSender):
                 auto.SendKeys("{Escape}")
                 raise RuntimeError(f"搜索不到联系人: {who}")
         finally:
-            # 搜索完立刻最小化回去
+            # 搜索完最小化回去
             self._wnd_rect = self._wnd.BoundingRectangle
-            user32.ShowWindow(self._hwnd, SW_MINIMIZE)
+            user32.ShowWindow(self._hwnd, 6)  # SW_MINIMIZE
 
     def _type_and_send(self, msg: str):
+        if '\n' in msg and self._keep_newline:
+            # 降级前台逐字模式（保留换行，需闪一下窗口）
+            user32.SetForegroundWindow(self._hwnd)
+            time.sleep(0.3)
+            input_field = self._wnd.EditControl(AutomationId="chat_input_field")
+            if input_field.Exists(2, 0.3):
+                input_field.Click()
+                time.sleep(0.15)
+                for ch in msg:
+                    if ch == '\n':
+                        auto.SendKeys("{Shift}{Enter}", interval=0)
+                    else:
+                        auto.SendKeys(ch, interval=0)
+                    jitter = self._interval * random.uniform(0.7, 1.3)
+                    time.sleep(jitter)
+                send_btn = self._wnd.ButtonControl(Name="发送", ClassName="mmui::XOutlineButton")
+                if send_btn.Exists(2, 0.3):
+                    send_btn.Click()
+            time.sleep(0.2)
+            return
+
         for ch in msg:
             user32.PostMessageW(self._hwnd, WM_CHAR, ord(ch), 0)
             jitter = self._interval * random.uniform(0.7, 1.3)
@@ -225,9 +270,9 @@ class BackgroundSender(_BaseSender):
 class WeChatBot:
     """统一入口，通过 background 参数选择模式"""
 
-    def __init__(self, background: bool = False, typing_interval: float = 0.08):
+    def __init__(self, background: bool = False, typing_interval: float = 0.08, keep_newline: bool = False):
         if background:
-            self._sender = BackgroundSender(typing_interval=typing_interval)
+            self._sender = BackgroundSender(typing_interval=typing_interval, keep_newline=keep_newline)
         else:
             self._sender = ForegroundSender(typing_interval=typing_interval)
         self.background = background
